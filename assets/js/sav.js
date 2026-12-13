@@ -152,6 +152,27 @@
     }
   };
 
+  // Création du ticket dans Odoo via la fonction Netlify /api/sav-ticket. Renvoie le numéro Odoo ou null.
+  const createOdooTicket = async (payload) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const res = await fetch('/api/sav-ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data && data.ok && data.reference ? data.reference : null;
+    } catch (e) {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   /* ---------- Envoi ---------- */
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -174,7 +195,7 @@
     }
 
     const prio = PRIORITES.find((p) => p.id === get('priorite')) || PRIORITES[1];
-    const ref = makeRef();
+    let ref = makeRef();
     const equipements = cats.map((c) => c.label).join(', ');
     const problemes = withProblems.map(({ c, pbs }) => `${c.label} : ${pbs.length ? pbs.join(', ') : 'à préciser'}`).join(' | ');
 
@@ -183,6 +204,17 @@
     submitBtn.disabled = true;
     submitLabel.textContent = 'Envoi en cours…';
 
+    const payload = {
+      equipement: cats.map((c) => c.id), equipements, problemes, priorite: prio.id,
+      priorite_libelle: prio.label, officine: get('officine'), nom: get('nom'), telephone: get('telephone'),
+      ville: get('ville'), annee: get('annee'), dispo: get('dispo'), description: get('description'),
+      'bot-field': get('bot-field'),
+    };
+    // 1. Ticket dans Odoo : si Odoo répond, son numéro remplace le numéro local
+    const odooRef = await createOdooTicket(payload);
+    if (odooRef) ref = odooRef;
+
+    // 2. Copie de secours dans Netlify Forms (avec le numéro retenu)
     const saved = await saveToNetlify({
       'form-name': 'sav', 'bot-field': '', reference: ref, equipements, problemes,
       priorite_libelle: prio.label, officine: get('officine'), nom: get('nom'), telephone: get('telephone'),
