@@ -108,7 +108,7 @@ Au clic sur « Envoyer au SAV par WhatsApp » :
 
 - **Suivi** : le bloc « Suivre une demande » envoie « je souhaite connaître le suivi de ma demande SAV-… » au SAV. Le dernier numéro est mémorisé dans le navigateur du client.
 - **Lien direct vers un ou plusieurs équipements** : `sav.html?equipement=croix` ou `sav.html?equipement=croix,enseigne` (valeurs : `croix`, `enseigne`, `mobilier`, `facade`, `eclairage`, `autre`). Pratique à imprimer en QR code sur l'équipement posé.
-- **Configuration** (en tête de `assets/js/sav.js`) : `SAV_WHATSAPP` (numéro qui reçoit les demandes, actuellement 221777494934, soit le +221 77 749 49 34), liste des équipements, des problèmes et des priorités.
+- **Configuration** (en tête de `assets/js/sav.js`) : `SAV_WHATSAPP` (numéro qui reçoit les demandes, actuellement 221763655888, soit le +221 76 365 58 88 (provisoire, en attendant le numéro SAV d'Ibrahima Sane)), liste des équipements, des problèmes et des priorités.
 - Pour garder une trace côté SAV, épingler ou étiqueter les conversations (WhatsApp Business : étiquettes « Nouveau », « En cours », « Résolu »).
 
 ## Placeholders à remplacer
