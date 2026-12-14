@@ -8,7 +8,7 @@
 
   /* ==================== CONFIGURATION (modifiable) ==================== */
   // Numéro WhatsApp du service après-vente, format international sans « + » ni espaces
-  const SAV_WHATSAPP = '221777494934';
+  const SAV_WHATSAPP = '221763655888';
 
   // Équipements (boutons de l'étape 1) et problèmes proposés (étape 2)
   const CATEGORIES = [
