@@ -37,7 +37,12 @@ const parse = (v, fallback) => {
 const clean = (s, n = 500) => (s === undefined || s === null ? '' : String(s)).trim().slice(0, n);
 const esc = (s) => clean(s, 4000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
 const norm = (s) => clean(s, 200).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const phoneE164 = (s) => { const d = clean(s, 40).replace(/[^\d+]/g, ''); return d && !d.startsWith('+') ? `+${d}` : d; };
+const phoneE164 = (s) => {
+  let d = clean(s, 40).replace(/[^\d+]/g, '');
+  if (/^00\d/.test(d)) d = `+${d.slice(2)}`;
+  if (/^[37]\d{8}$/.test(d)) d = `221${d}`; // numéro sénégalais tapé sans indicatif (77…, 76…, 78…, 33…)
+  return d && !d.startsWith('+') ? `+${d}` : d;
+};
 
 function gps(loc) {
   const o = parse(loc, null);
