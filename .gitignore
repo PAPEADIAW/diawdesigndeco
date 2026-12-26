@@ -1,3 +1,13 @@
 .claude/
 Thumbs.db
 .DS_Store
+
+# Atelier de montage vidéo (sources + MP4) : non publié sur le site
+video/
+
+# Dossiers de travail volumineux ou confidentiels (plans de projets clients, archives) :
+# le dépôt GitHub est public, ils ne doivent jamais y être publiés.
+ARCHITECT/
+BTP DDD/
+DOSSIER ODOO/
+.vscode/

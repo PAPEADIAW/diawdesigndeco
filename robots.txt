@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://diawdesigndeco.com/sitemap.xml

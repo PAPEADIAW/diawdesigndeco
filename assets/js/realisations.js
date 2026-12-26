@@ -102,10 +102,17 @@
   if (!r) {
     $('[data-album-title]').textContent = 'Réalisation introuvable';
     $('[data-album-desc]').textContent = 'Cette réalisation n\'existe pas ou a été retirée.';
+    // Un album inconnu ne doit pas être référencé par Google
+    document.head.append(Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex' }));
     return;
   }
 
   document.title = `${r.nom} — Réalisations Diaw Design Déco`;
+  // Chaque album a sa propre adresse canonique et sa description (la page est la même, le contenu vient des données)
+  const canon = document.querySelector('link[rel="canonical"]');
+  if (canon) canon.href = `https://diawdesigndeco.com/realisation.html?ref=${encodeURIComponent(r.slug)}`;
+  const metaDesc = document.querySelector('meta[name="description"]');
+  if (metaDesc && r.description) metaDesc.content = r.description;
   $('[data-album-title]').textContent = r.nom;
   $('[data-album-crumb]').textContent = r.nom;
   $('[data-album-desc]').textContent = r.description || '';

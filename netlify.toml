@@ -1,6 +1,15 @@
-# Site statique : aucun build, la racine est publiée telle quelle.
+# Site statique : la racine est publiée telle quelle. Seule étape de build : régénérer sitemap.xml
+# (liste des pages et des albums). Si elle échoue, le script garde l'ancien fichier et la publication continue.
 [build]
   publish = "."
+  command = "node scripts/build-sitemap.mjs"
+
+# Une seule adresse pour le site : l'ancienne adresse Netlify renvoie vers le domaine officiel (évite les pages en double dans Google).
+[[redirects]]
+  from = "https://diawdesigndeco.netlify.app/*"
+  to = "https://diawdesigndeco.com/:splat"
+  status = 301
+  force = true
 
 [[headers]]
   for = "/*"
