@@ -30,19 +30,44 @@ const PRIO = { 0: 'normale', 1: 'normale', 2: 'haute', 3: 'urgente' };
 const T_FIELDS = ['id', 'ticket_ref', 'name', 'tag_ids', 'partner_id', 'partner_phone', 'stage_id', 'priority', 'user_id', 'create_date', 'description'];
 const L_FIELDS = ['id', 'name', 'partner_id', 'phone', 'stage_id', 'user_id', 'team_id', 'create_date', 'description'];
 
+const icone = (etape) => {
+  const e = (etape || '').toLowerCase();
+  if (/résolu|resolu|gagn|won/.test(e)) return '🟢';
+  if (/annul|perdu|lost/.test(e)) return '⚪';
+  if (/nouveau|new/.test(e)) return '🔴';
+  return '🟡';
+};
+const ferme = (etape) => ['🟢', '⚪'].includes(icone(etape));
+// « Croix LED – Pharmacie X (WhatsApp) » ou « Croix LED : panne » → « Croix LED »
+const objet = (nom) => clean(nom, 120).split(/ [–-] | : /)[0].replace(/\s*\(WhatsApp\)$/, '');
+
 async function liste() {
   const src = await odoo('utm.source', 'search_read', { domain: [['name', '=', 'WhatsApp']], fields: ['id'], limit: 1 });
-  const [tickets, leads] = await Promise.all([
-    odoo('helpdesk.ticket', 'search_read', { domain: [], fields: T_FIELDS, order: 'create_date desc', limit: 10 }),
-    src.length
-      ? odoo('crm.lead', 'search_read', { domain: [['source_id', '=', src[0].id]], fields: L_FIELDS, order: 'create_date desc', limit: 10 })
-      : [],
-  ]);
+  const tickets = await odoo('helpdesk.ticket', 'search_read', { domain: [], fields: T_FIELDS, order: 'create_date desc', limit: 10 });
+  const leads = src.length
+    ? await odoo('crm.lead', 'search_read', { domain: [['source_id', '=', src[0].id]], fields: L_FIELDS, order: 'create_date desc', limit: 10 })
+    : [];
   const rows = [
-    ...tickets.map((t) => ({ date: t.create_date, ligne: `${t.ticket_ref} · ${jour(t.create_date)} · ${clean(t.name, 80)} · ${m2o(t.stage_id)}${t.priority === '3' ? ' · URGENT' : ''}${(t.tag_ids || []).includes(TAG_WHATSAPP) ? '' : ' · (site)'}` })),
-    ...leads.map((l) => ({ date: l.create_date, ligne: `Opportunité ${l.id} · ${jour(l.create_date)} · ${clean(l.name, 80)} · ${m2o(l.stage_id)}` })),
-  ].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 10);
-  return { ok: true, fiches: rows.map((r) => r.ligne) };
+    ...tickets.map((t) => {
+      const etape = m2o(t.stage_id);
+      const urgent = t.priority === '3' && !ferme(etape) ? ' · ⚠️ URGENT' : '';
+      const site = (t.tag_ids || []).includes(TAG_WHATSAPP) ? '' : ' · (site)';
+      return { date: t.create_date, ouvert: !ferme(etape), ligne: `${icone(etape)} *${t.ticket_ref}* · ${etape}${urgent}\n${m2o(t.partner_id) || 'Client ?'}\n${objet(t.name)} · ${jour(t.create_date)}${site}` };
+    }),
+    ...leads.map((l) => {
+      const etape = m2o(l.stage_id);
+      return { date: l.create_date, ouvert: !ferme(etape), ligne: `🔵 *Opportunité ${l.id}* · ${etape}\n${m2o(l.partner_id) || 'Client ?'}\n${objet(l.name)} · ${jour(l.create_date)}` };
+    }),
+  ].sort((a, b) => (a.ouvert !== b.ouvert ? (a.ouvert ? -1 : 1) : a.date < b.date ? 1 : -1));
+  // Le message WhatsApp est limité : on garde les fiches qui tiennent dans ~850 caractères.
+  const blocs = [];
+  let n = 0;
+  for (const r of rows) {
+    if (blocs.length >= 8 || n + r.ligne.length + 2 > 850) break;
+    blocs.push(r.ligne);
+    n += r.ligne.length + 2;
+  }
+  return { ok: true, fiches: blocs, texte: `*Dernières fiches*\n\n${blocs.join('\n\n')}` };
 }
 
 async function voir(reference) {
@@ -51,7 +76,12 @@ async function voir(reference) {
   if (sav) {
     const [t] = await odoo('helpdesk.ticket', 'search_read', { domain: [['ticket_ref', '=', sav[0]]], fields: T_FIELDS, limit: 1 });
     if (!t) return { ok: false, erreur: `Aucun ticket ${sav[0]}` };
-    return { ok: true, fiche: {
+    const etape = m2o(t.stage_id);
+    const texteT = [`${icone(etape)} *${t.ticket_ref}* · ${etape}${t.priority === '3' && !ferme(etape) ? ' · ⚠️ URGENT' : ''}`,
+      `👤 ${m2o(t.partner_id) || 'Client ?'}${clean(t.partner_phone) ? ' · ' + clean(t.partner_phone) : ''}`,
+      `🔧 ${clean(t.name, 120)}`, `🧑‍🔧 ${m2o(t.user_id) || 'non assigné'} · ${jour(t.create_date)}${(t.tag_ids || []).includes(TAG_WHATSAPP) ? '' : ' · (site)'}`,
+      texte(t.description) ? `\n${texte(t.description).slice(0, 500)}` : ''].join('\n').trim();
+    return { ok: true, texte: texteT, fiche: {
       reference: t.ticket_ref, titre: t.name, client: m2o(t.partner_id), telephone: clean(t.partner_phone),
       etape: m2o(t.stage_id), priorite: PRIO[t.priority] || t.priority, responsable: m2o(t.user_id) || 'non assigné',
       creee_le: jour(t.create_date), details: texte(t.description),
@@ -61,7 +91,11 @@ async function voir(reference) {
   if (!num) return { ok: false, erreur: 'Référence non reconnue. Exemple : SAV-2026-0003 ou Opportunité 123.' };
   const [l] = await odoo('crm.lead', 'search_read', { domain: [['id', '=', Number(num[0])]], fields: L_FIELDS, limit: 1 });
   if (!l) return { ok: false, erreur: `Aucune opportunité ${num[0]}` };
-  return { ok: true, fiche: {
+  const texteL = [`🔵 *Opportunité ${l.id}* · ${m2o(l.stage_id)}`,
+    `👤 ${m2o(l.partner_id) || 'Client ?'}${clean(l.phone) ? ' · ' + clean(l.phone) : ''}`,
+    `📋 ${clean(l.name, 120)}`, `🧑‍💼 ${m2o(l.user_id) || 'non assigné'} · ${m2o(l.team_id)} · ${jour(l.create_date)}`,
+    texte(l.description) ? `\n${texte(l.description).slice(0, 500)}` : ''].join('\n').trim();
+  return { ok: true, texte: texteL, fiche: {
     reference: `Opportunité ${l.id}`, titre: l.name, client: m2o(l.partner_id), telephone: clean(l.phone),
     equipe: m2o(l.team_id), etape: m2o(l.stage_id), responsable: m2o(l.user_id) || 'non assigné',
     creee_le: jour(l.create_date), details: texte(l.description),
