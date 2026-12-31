@@ -27,19 +27,19 @@ const texte = (html) => clean(html, 4000)
   .replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500);
 const PRIO = { 0: 'normale', 1: 'normale', 2: 'haute', 3: 'urgente' };
 
-const T_FIELDS = ['id', 'ticket_ref', 'name', 'partner_id', 'partner_phone', 'stage_id', 'priority', 'user_id', 'create_date', 'description'];
+const T_FIELDS = ['id', 'ticket_ref', 'name', 'tag_ids', 'partner_id', 'partner_phone', 'stage_id', 'priority', 'user_id', 'create_date', 'description'];
 const L_FIELDS = ['id', 'name', 'partner_id', 'phone', 'stage_id', 'user_id', 'team_id', 'create_date', 'description'];
 
 async function liste() {
   const src = await odoo('utm.source', 'search_read', { domain: [['name', '=', 'WhatsApp']], fields: ['id'], limit: 1 });
   const [tickets, leads] = await Promise.all([
-    odoo('helpdesk.ticket', 'search_read', { domain: [['tag_ids', 'in', [TAG_WHATSAPP]]], fields: T_FIELDS, order: 'create_date desc', limit: 10 }),
+    odoo('helpdesk.ticket', 'search_read', { domain: [], fields: T_FIELDS, order: 'create_date desc', limit: 10 }),
     src.length
       ? odoo('crm.lead', 'search_read', { domain: [['source_id', '=', src[0].id]], fields: L_FIELDS, order: 'create_date desc', limit: 10 })
       : [],
   ]);
   const rows = [
-    ...tickets.map((t) => ({ date: t.create_date, ligne: `${t.ticket_ref} · ${jour(t.create_date)} · ${clean(t.name, 80)} · ${m2o(t.stage_id)}${t.priority === '3' ? ' · URGENT' : ''}` })),
+    ...tickets.map((t) => ({ date: t.create_date, ligne: `${t.ticket_ref} · ${jour(t.create_date)} · ${clean(t.name, 80)} · ${m2o(t.stage_id)}${t.priority === '3' ? ' · URGENT' : ''}${(t.tag_ids || []).includes(TAG_WHATSAPP) ? '' : ' · (site)'}` })),
     ...leads.map((l) => ({ date: l.create_date, ligne: `Opportunité ${l.id} · ${jour(l.create_date)} · ${clean(l.name, 80)} · ${m2o(l.stage_id)}` })),
   ].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 10);
   return { ok: true, fiches: rows.map((r) => r.ligne) };
