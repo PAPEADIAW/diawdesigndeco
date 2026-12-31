@@ -4,7 +4,7 @@
 // qui écrit est celui d'un membre de l'équipe. En-tête X-DDD-Key = AGENT_KEY.
 //
 // Corps : { "action": "liste" }                      → dernières fiches (tickets SAV + opportunités WhatsApp)
-//         { "action": "liste", "pipeline": true }    → SAV en cours + pipeline CRM ouvert (profils « tout »)
+//         { "action": "liste", "perimetre": [...] }  → fiches ouvertes du périmètre du membre (voir liste())
 //         { "action": "voir", "reference": "SAV-2026-0003" | "Opportunité 123" | "123" }
 
 const TAG_WHATSAPP = 8; // helpdesk.tag « Canal : WhatsApp » (base réelle)
@@ -67,26 +67,42 @@ const garder = (rows, max, place) => {
   return out;
 };
 
-// pipeline = true (profils « tout ») : SAV ouverts + toutes les opportunités ouvertes du CRM.
-// Sinon : tickets SAV + opportunités venues par WhatsApp (comportement d'origine).
-async function liste(pipeline = false) {
+// perimetre = ce que reçoit le membre (liste EQUIPE de la fonction Kapso) :
+//   tout → SAV en cours + tout le pipeline CRM ; sav → SAV en cours ;
+//   croix / enseigne / totem → opportunités ouvertes équipe Pharmacies (1) ; amenagement → équipe Agencement (4).
+// Sans perimetre : tickets SAV + opportunités venues par WhatsApp (comportement d'origine).
+async function liste(perimetre) {
   const tickets = await odoo('helpdesk.ticket', 'search_read', { domain: [], fields: T_FIELDS, order: 'create_date desc', limit: 15 });
-  if (pipeline) {
-    // Opportunités ouvertes : actives (les perdues sont archivées) et pas à l'étape gagnée.
-    const leads = await odoo('crm.lead', 'search_read', {
-      domain: [['type', '=', 'opportunity'], ['stage_id.is_won', '=', false]], fields: L_FIELDS, order: 'create_date desc', limit: 15,
-    });
-    // Les plus avancées d'abord (devis envoyé, acompte…), puis les plus récentes.
-    const etapes = await odoo('crm.stage', 'search_read', { domain: [], fields: ['id', 'sequence'] });
-    const seq = Object.fromEntries(etapes.map((e) => [e.id, e.sequence]));
-    leads.sort((a, b) => (seq[b.stage_id[0]] || 0) - (seq[a.stage_id[0]] || 0) || (a.create_date < b.create_date ? 1 : -1));
-    const sav = garder(tickets.map(ticketBloc).filter((r) => r.ouvert).sort(tri), 4, 360);
-    const crm = garder(leads.map(leadBloc), 6, 560);
-    const parties = [
-      `*SAV en cours* (${tickets.map(ticketBloc).filter((r) => r.ouvert).length})\n\n${sav.join('\n\n') || 'Aucun.'}`,
-      `*Pipeline CRM* (${leads.length})\n\n${crm.join('\n\n') || 'Aucune opportunité ouverte.'}${leads.length > crm.length ? `\n\n+ ${leads.length - crm.length} autres : « Voir une fiche » avec le numéro.` : ''}`,
+  if (Array.isArray(perimetre) && perimetre.length) {
+    const tout = perimetre.includes('tout');
+    const voitSav = tout || perimetre.includes('sav');
+    const equipes = tout ? null : [
+      ...(perimetre.some((x) => ['croix', 'enseigne', 'totem'].includes(x)) ? [1] : []),
+      ...(perimetre.includes('amenagement') ? [4] : []),
     ];
-    return { ok: true, fiches: [...sav, ...crm], texte: parties.join('\n\n') };
+    const parties = [];
+    const fiches = [];
+    const crmSeul = !voitSav;
+    if (voitSav) {
+      const ouverts = tickets.map(ticketBloc).filter((r) => r.ouvert).sort(tri);
+      const sav = garder(ouverts, tout ? 4 : 8, tout ? 360 : 850);
+      fiches.push(...sav);
+      parties.push(`*SAV en cours* (${ouverts.length})\n\n${sav.join('\n\n') || 'Aucun.'}${ouverts.length > sav.length ? `\n\n+ ${ouverts.length - sav.length} autres : « Voir une fiche » avec le numéro.` : ''}`);
+    }
+    if (tout || equipes.length) {
+      // Opportunités ouvertes : actives (les perdues sont archivées) et pas à l'étape gagnée.
+      const domain = [['type', '=', 'opportunity'], ['stage_id.is_won', '=', false]];
+      if (!tout) domain.push(['team_id', 'in', equipes]);
+      const leads = await odoo('crm.lead', 'search_read', { domain, fields: L_FIELDS, order: 'create_date desc', limit: 15 });
+      // Les plus avancées d'abord (devis envoyé, acompte…), puis les plus récentes.
+      const etapes = await odoo('crm.stage', 'search_read', { domain: [], fields: ['id', 'sequence'] });
+      const seq = Object.fromEntries(etapes.map((e) => [e.id, e.sequence]));
+      leads.sort((x, y) => (seq[y.stage_id[0]] || 0) - (seq[x.stage_id[0]] || 0) || (x.create_date < y.create_date ? 1 : -1));
+      const crm = garder(leads.map(leadBloc), crmSeul ? 8 : 6, crmSeul ? 850 : 520);
+      fiches.push(...crm);
+      parties.push(`*${tout ? 'Pipeline CRM' : 'Mes opportunités'}* (${leads.length})\n\n${crm.join('\n\n') || 'Aucune opportunité ouverte.'}${leads.length > crm.length ? `\n\n+ ${leads.length - crm.length} autres : « Voir une fiche » avec le numéro.` : ''}`);
+    }
+    return { ok: true, fiches, texte: parties.join('\n\n') || 'Aucune fiche pour ton périmètre.' };
   }
   const src = await odoo('utm.source', 'search_read', { domain: [['name', '=', 'WhatsApp']], fields: ['id'], limit: 1 });
   const leads = src.length
@@ -135,7 +151,7 @@ export default async (req) => {
   }
   const body = (await req.json().catch(() => null)) || {};
   try {
-    if (body.action === 'liste') return Response.json(await liste(body.pipeline === true));
+    if (body.action === 'liste') return Response.json(await liste(body.pipeline === true ? ['tout'] : body.perimetre));
     if (body.action === 'voir') return Response.json(await voir(body.reference));
     return Response.json({ ok: false, erreur: 'action = liste ou voir' }, { status: 400 });
   } catch (e) {
