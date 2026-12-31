@@ -1182,3 +1182,6 @@ html.js .reveal.is-visible { opacity: 1; transform: none; }
 .form-done .btn { margin-top: 8px; }
 @media (min-width: 1024px) { .contact > .form, .contact > .form-done { grid-column: 1; grid-row: 1; } }
 #pole-enseignes .card--photo__bg { object-position: 58% 55%; }
+
+/* Évite le délai de double-tap sur téléphone pour les éléments cliquables */
+a, button, input, select, textarea, label, summary { touch-action: manipulation; }
