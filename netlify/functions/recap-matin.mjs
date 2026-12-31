@@ -5,6 +5,7 @@
 // Variables Netlify (en plus de celles du récap du soir) :
 //   RECAP_MATIN_EQUIPE = "Pape|+221777494934|tout;Mamadou|+221762244445|tout;…"
 //     périmètre : tout | sav | croix | amenagement
+//   RECAP_MATIN_MODELE = nom du modèle Meta (défaut « recap_matin »).
 //   RECAP_MATIN_ACTIF = "oui" pour envoyer (sinon le récap est seulement calculé et écrit dans les journaux).
 // Les numéros restent dans Netlify, pas dans ce dépôt public.
 
@@ -19,7 +20,7 @@ export default async () => {
     try {
       const params = await construireMatin(prenom, perimetre, jour);
       if (process.env.RECAP_MATIN_ACTIF !== 'oui') { console.log('MATIN (non envoyé)', prenom, params); continue; }
-      console.log(prenom, await envoyer(tel, params, 'recap_matin'));
+      console.log(prenom, await envoyer(tel, params, process.env.RECAP_MATIN_MODELE || 'recap_matin'));
     } catch (e) { console.log('ERREUR', prenom, String(e).slice(0, 200)); }
   }
 };
