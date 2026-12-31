@@ -5,6 +5,7 @@ Site statique en HTML/CSS/JS vanilla, sans dépendance ni étape de build.
 ```
 index.html            page d'accueil (one-page)
 modeles.html          catalogue des modèles par pôle (#croix, #enseignes, #mobilier, #facade)
+mobilier-pharmacie.html  page du pôle mobilier (texte et cartes écrits dans la page, hors /admin)
 sav.html              service après-vente : demande envoyée par WhatsApp avec numéro de suivi
 realisation.html      album d'une pharmacie (realisation.html?ref=slug)
 assets/

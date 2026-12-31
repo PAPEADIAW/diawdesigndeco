@@ -8,7 +8,7 @@ const SITE = 'https://diawdesigndeco.com';
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 try {
-  const pages = ['/', '/modeles.html'];
+  const pages = ['/', '/modeles.html', '/mobilier-pharmacie.html'];
   const data = JSON.parse(readFileSync(new URL('../data/realisations.json', import.meta.url), 'utf8'));
   const albums = (data.realisations || [])
     .filter((r) => r && r.slug && Array.isArray(r.photos) && r.photos.length)
