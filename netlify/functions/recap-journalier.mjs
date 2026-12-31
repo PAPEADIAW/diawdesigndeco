@@ -76,31 +76,37 @@ export async function construireMatin(prenom, perimetre, jour) {
   const ilya2j = new Date(Date.parse(`${jour}T08:00:00Z`) - 2 * 86400e3).toISOString().slice(0, 19).replace('T', ' ');
   const ilya3j = new Date(Date.parse(`${jour}T08:00:00Z`) - 3 * 86400e3).toISOString().slice(0, 19).replace('T', ' ');
   const court = (ref) => String(ref || '').replace(/^SAV-\d{4}-/, '');
+  // « 0003 Pharmacie Lydior » : numéro + client, 4 au plus puis « + N autres ».
+  const nomClient = (r) => (Array.isArray(r.partner_id) ? r.partner_id[1] : String(r.name || '').split(/ [–-] /).pop()).split(',')[0].slice(0, 40);
+  const liste = (rows, ref) => rows.slice(0, 4).map((r) => `${ref(r)} ${nomClient(r)}`).join(', ') + (rows.length > 4 ? ` + ${rows.length - 4} autres` : '');
+  const tSav = (t) => court(t.ticket_ref);
+  const tLead = (l) => `n° ${l.id}`;
+  const parRef = (x, y) => (x.ticket_ref || '') < (y.ticket_ref || '') ? -1 : 1;
   const voitSav = perimetre === 'tout' || perimetre === 'sav';
   const equipe = { croix: 1, amenagement: 4 }[perimetre];
   const voitCrm = perimetre === 'tout' || !!equipe;
   const enCours = [], nouveau = [], prio = [];
 
   if (voitSav) {
-    const ouverts = await sr('helpdesk.ticket', [['stage_id.fold', '=', false]], ['ticket_ref', 'priority', 'user_id', 'create_date']);
-    const refs = ouverts.map((t) => court(t.ticket_ref)).sort();
-    enCours.push(`${ouverts.length} SAV${perimetre === 'sav' && refs.length ? ` : ${refs.join(', ')}` : ''}`);
+    const ouverts = await sr('helpdesk.ticket', [['stage_id.fold', '=', false]], ['ticket_ref', 'priority', 'user_id', 'create_date', 'partner_id']);
+    ouverts.sort(parRef);
+    enCours.push(`${ouverts.length} SAV${perimetre === 'sav' && ouverts.length ? ` : ${liste(ouverts, tSav)}` : ''}`);
     const n = ouverts.filter((t) => t.create_date >= hier && t.create_date < maintenant);
-    nouveau.push(n.length ? `${n.length} SAV : ${n.map((t) => court(t.ticket_ref)).join(', ')}` : 'Aucun SAV');
-    const urg = ouverts.filter((t) => t.priority === '3').map((t) => court(t.ticket_ref)).sort();
-    const seuls = ouverts.filter((t) => !t.user_id && t.create_date < ilya2j).map((t) => court(t.ticket_ref)).sort();
-    if (urg.length) prio.push(`SAV urgents : ${urg.join(', ')}`);
-    if (seuls.length) prio.push(`SAV sans responsable depuis 48 h : ${seuls.join(', ')}`);
+    nouveau.push(n.length ? `${n.length} SAV : ${liste(n, tSav)}` : 'Aucun SAV');
+    const urg = ouverts.filter((t) => t.priority === '3');
+    const seuls = ouverts.filter((t) => !t.user_id && t.create_date < ilya2j && t.priority !== '3');
+    if (urg.length) prio.push(`SAV urgents : ${liste(urg, tSav)}`);
+    if (seuls.length) prio.push(`SAV sans responsable depuis 48 h : ${liste(seuls, tSav)}`);
   }
   if (voitCrm) {
     const dom = [['type', '=', 'opportunity'], ['stage_id.is_won', '=', false]];
     if (equipe) dom.push(['team_id', '=', equipe]);
-    const leads = await sr('crm.lead', dom, ['id', 'stage_id', 'create_date']);
+    const leads = await sr('crm.lead', dom, ['id', 'stage_id', 'create_date', 'partner_id', 'name']);
     enCours.push(`${leads.length} opportunité(s)`);
     const n = leads.filter((l) => l.create_date >= hier && l.create_date < maintenant);
-    nouveau.push(n.length ? `${n.length} opportunité(s) : ${n.map((l) => l.id).join(', ')}` : 'Aucune opportunité');
-    const sansSuite = leads.filter((l) => l.stage_id && l.stage_id[0] === 1 && l.create_date < ilya3j).map((l) => l.id);
-    if (sansSuite.length) prio.push(`${sansSuite.length} opportunité(s) au 1er contact depuis 3 j : ${sansSuite.join(', ')}`);
+    nouveau.push(n.length ? `${n.length} opportunité(s) : ${liste(n, tLead)}` : 'Aucune opportunité');
+    const sansSuite = leads.filter((l) => l.stage_id && l.stage_id[0] === 1 && l.create_date < ilya3j);
+    if (sansSuite.length) prio.push(`${sansSuite.length} opportunité(s) à relancer (1er contact depuis 3 j) : ${liste(sansSuite, tLead)}`);
   }
   return [prenom, jourFr(jour), enCours.join(' · ') || 'Rien', nouveau.join(' · ') || 'Rien', prio.join(' · ') || 'Rien'].map((x) => one(x));
 }
