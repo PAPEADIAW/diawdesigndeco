@@ -294,7 +294,7 @@
         get('message'),
         get('nom') && `— ${get('nom')}`,
       ].filter(Boolean);
-      window.open(`https://wa.me/221777494934?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
+      window.open(`https://wa.me/221763655888?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
     });
   }
 
